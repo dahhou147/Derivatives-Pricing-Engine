@@ -43,6 +43,11 @@ add_executable(pricer
     src/calibration/VolatilitySurfaceCalibrator.cpp
 )
 
+add_executable(aad_example src/utils/AAD_example.cpp)
+target_include_directories(aad_example PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/utils
+)
+
 # GoogleTest executable
 add_executable(pricer_tests
     src/test/test_pricers_and_greeks.cpp

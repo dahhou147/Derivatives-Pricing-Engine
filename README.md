@@ -1,453 +1,318 @@
 # Derivatives Pricing Engine
 
-**C++20 quantitative finance engine for pricing and analyzing equity derivatives.**
+A C++20 quantitative-finance project for pricing equity options, computing Greeks, calibrating stochastic-volatility parameters, and estimating sensitivities by Adjoint Algorithmic Differentiation (AAD).
 
-A modular derivatives pricing engine implementing **Black-Scholes**, **Heston stochastic volatility**, **Fourier/Carr-Madan pricing**, **Greeks**, **implied volatility**, and **volatility calibration**.
+The engine currently implements two option-pricing models:
 
-Built with modern C++20, CMake, and GoogleTest, with a focus on numerical methods, model validation, and extensibility.
+- **Black-Scholes-Merton**, for analytical European option prices and Greeks;
+- **Heston**, for European options under stochastic volatility.
 
----
-
-## ✨ Features
-
-### Pricing Models
-
-* **Black-Scholes-Merton**
-
-  * European call and put pricing
-  * Analytical pricing
-  * Put-call parity
-  * Intrinsic value checks
-
-* **Heston Stochastic Volatility**
-
-  * Stochastic volatility dynamics
-  * Characteristic function
-  * Fourier-based pricing
-  * Numerical integration
-
-### Risk & Volatility
-
-* Delta
-* Gamma
-* Vega
-* Theta
-* Rho
-* Implied volatility
-* Volatility surface calibration
-
-### Numerical Methods
-
-* Carr-Madan Fourier pricing
-* Numerical quadrature
-* Gauss-Legendre integration
-* Characteristic-function based pricing
-* Numerical validation against analytical results
-
-### Engineering
-
-* Modern **C++20**
-* **CMake** build system
-* **GoogleTest** test suite
-* Modular architecture
-* Designed for extensibility
+It also includes implied-volatility inversion, Heston parameter calibration, Monte Carlo simulation, and a reverse-mode AAD tape.
 
 ---
 
-## 📐 Mathematical Models
+## Mathematical models
 
 ### Black-Scholes-Merton
 
-For a European call option:
+For an underlying with spot price \(S_0\), strike \(K\), risk-free rate \(r\), continuous dividend yield \(q\), maturity \(T\), and volatility \(\sigma\), the model assumes
 
-$$
-C = S_0 N(d_1) - K e^{-rT}N(d_2)
-$$
+\[
+dS_t=(r-q)S_t\,dt+\sigma S_t\,dW_t.
+\]
 
-where
+The implementation first computes
 
-$$
-d_1 =
-\frac{
-\ln(S_0/K) + (r + \frac{1}{2}\sigma^2)T
-}{
-\sigma\sqrt{T}
-}
-$$
+\[
+d_1=\frac{\ln(S_0/K)+(r-q+\sigma^2/2)T}{\sigma\sqrt{T}},
+\qquad
+d_2=d_1-\sigma\sqrt{T}.
+\]
 
-and
+European option prices are then
 
-$$
-d_2 = d_1 - \sigma\sqrt{T}
-$$
+\[
+C=S_0e^{-qT}\Phi(d_1)-Ke^{-rT}\Phi(d_2),
+\]
 
-The corresponding European put is obtained using:
+\[
+P=Ke^{-rT}\Phi(-d_2)-S_0e^{-qT}\Phi(-d_1),
+\]
 
-$$
-P = K e^{-rT}N(-d_2) - S_0N(-d_1)
-$$
+where \(\Phi\) is the standard normal cumulative distribution function.
 
-The implementation also provides analytical Greeks and implied volatility calculations.
+### Heston stochastic-volatility model
 
----
+The Heston model allows volatility to vary randomly:
 
-### Heston Model
+\[
+dS_t=(r-q)S_t\,dt+\sqrt{v_t}S_t\,dW_t^S,
+\]
 
-The Heston model introduces stochastic volatility:
+\[
+dv_t=\kappa(\theta-v_t)\,dt+\sigma_v\sqrt{v_t}\,dW_t^v,
+\]
 
-$$
-dS_t = \mu S_t\,dt + \sqrt{v_t}S_t\,dW_t^S
-$$
+\[
+dW_t^S dW_t^v=\rho\,dt.
+\]
 
-$$
-dv_t =
-\kappa(\theta-v_t)\,dt
-+
-\sigma\sqrt{v_t}\,dW_t^v
-$$
+The parameters are:
 
-with
+| Parameter | Meaning |
+| --- | --- |
+| \(\kappa\) | Speed of mean reversion |
+| \(\theta\) | Long-run variance |
+| \(\sigma_v\) | Volatility of variance |
+| \(\rho\) | Spot/variance correlation |
+| \(v_0\) | Initial variance |
 
-$$
-dW_t^S dW_t^v = \rho\,dt
-$$
+The engine uses the Heston characteristic function and Fourier inversion. The affine characteristic function has the form
 
-where:
+\[
+\phi(u)=\exp\left(C(u,T)+D(u,T)v_0+i u\ln S_0\right).
+\]
 
-| Parameter | Description             |
-| --------- | ----------------------- |
-| $S_t$     | Underlying price        |
-| $v_t$     | Instantaneous variance  |
-| $\kappa$  | Mean-reversion speed    |
-| $\theta$  | Long-term variance      |
-| $\sigma$  | Volatility of variance  |
-| $\rho$    | Correlation             |
-| $r$       | Risk-free interest rate |
+Two risk-adjusted probabilities are recovered with the Gil-Pelaez inversion
 
-The Heston implementation uses the model's **characteristic function** together with numerical/Fourier integration to obtain option prices.
+\[
+P_j=\frac12+\frac1\pi\int_0^\infty
+\operatorname{Re}\left[
+\frac{e^{-iu\ln K}\phi_j(u)}{iu}
+\right]du,
+\]
 
----
+and the call price is
 
-## 🔢 Carr-Madan Fourier Pricing
+\[
+C=S_0e^{-qT}P_1-Ke^{-rT}P_2.
+\]
 
-For models with a tractable characteristic function, option prices can be obtained using Fourier methods.
+The put price follows from put-call parity:
 
-The engine implements the **Carr-Madan approach**, transforming the option pricing problem into a numerical integration problem.
+\[
+P=C-S_0e^{-qT}+Ke^{-rT}.
+\]
 
-This provides an efficient alternative to direct numerical integration and is particularly useful for stochastic-volatility models such as Heston.
+The Feller condition,
 
----
+\[
+2\kappa\theta>\sigma_v^2,
+\]
 
-## 📊 Greeks
-
-The engine provides standard first- and second-order risk sensitivities:
-
-| Greek     | Description                                  |
-| --------- | -------------------------------------------- |
-| **Delta** | Sensitivity to the underlying price          |
-| **Gamma** | Sensitivity of Delta to the underlying price |
-| **Vega**  | Sensitivity to volatility                    |
-| **Theta** | Sensitivity to time decay                    |
-| **Rho**   | Sensitivity to interest rates                |
-
-These quantities are essential for understanding the risk profile of derivative portfolios.
+helps keep the variance process from reaching zero.
 
 ---
 
-## 🎯 Implied Volatility
+## Numerical methods
 
-Given a market option price, the engine can recover the corresponding Black-Scholes implied volatility.
+### Gauss-Legendre quadrature
 
-Conceptually:
+The Heston Fourier integrals are evaluated with 32-point Gauss-Legendre quadrature. On an interval \([a,b]\),
 
-$$
-C_{market} = C_{BS}(S_0,K,T,r,\sigma_{imp})
-$$
+\[
+\int_a^b f(u)\,du
+\approx
+\frac{b-a}{2}\sum_{i=1}^{32}w_i
+f\left(\frac{a+b}{2}+\frac{b-a}{2}x_i\right).
+\]
 
-The engine solves numerically for:
+The integration range is split into short intervals near zero and larger intervals farther along the positive real axis. This reduces the impact of the highly oscillatory integrand and its behavior near \(u=0\).
 
-$$
-\sigma_{imp}
-$$
+### Brent-Dekker root finding
 
-This can then be used to construct and analyze implied volatility smiles and surfaces.
+Implied volatilities are obtained by solving
+
+\[
+P_{\mathrm{BS}}(\sigma)-P_{\mathrm{market}}=0.
+\]
+
+The project brackets the solution in \([10^{-6},5]\) and uses Brent-Dekker interpolation, secant steps, or bisection to improve reliability. Convergence is reported explicitly rather than returning a false root when no valid bracket exists.
+
+### Heston calibration
+
+Heston parameters are calibrated against a set of market observations using Ceres Solver. The objective compares Heston-model implied volatility with market implied volatility:
+
+\[
+\min_{\kappa,\theta,\sigma_v,\rho,v_0}
+\sum_i
+\left[
+\sigma_{\mathrm{Heston}}(S_i,K_i,T_i;r_i,q_i)
+-\sigma_{\mathrm{market},i}
+\right]^2.
+\]
+
+A numerical central-difference cost function computes the market residuals. The optimizer also adds a penalty when
+
+\[
+2\kappa\theta-\sigma_v^2<0.
+\]
+
+Parameter bounds keep the optimization within economically reasonable and numerically stable ranges.
+
+### Monte Carlo simulation
+
+The Monte Carlo example uses geometric Brownian motion with an Euler-discretized log process:
+
+\[
+\ln S_{t+\Delta t}
+=
+\ln S_t+
+\left(r-q-\frac12\sigma^2\right)\Delta t+
+\sigma\sqrt{\Delta t}\,Z,
+\qquad Z\sim N(0,1).
+\]
+
+For a European call, the Monte Carlo estimate is
+
+\[
+\widehat C=e^{-rT}
+\frac1N\sum_{n=1}^{N}\max(S_T^{(n)}-K,0).
+\]
+
+The example uses a fixed random seed, 10,000 paths, and 1,000 time steps for reproducible Greek estimates.
 
 ---
 
-## 🧪 Calibration
+## Reverse-mode Adjoint Algorithmic Differentiation (AAD)
 
-The project includes functionality for calibrating model parameters against option market data.
+AAD computes derivatives by recording elementary operations on a tape and propagating adjoints backward through the computational graph.
 
-The calibration workflow is:
+For each operation
 
-```text
-Market Option Prices
-        │
-        ▼
-   Calibration
-        │
-        ▼
-Heston Parameters
-        │
-        ▼
-   Model Prices
-        │
-        ▼
- Pricing Error
-```
+\[
+y=f(x_1,\ldots,x_n),
+\]
 
-The objective is to find model parameters that minimize the difference between observed market prices and model prices.
+the adjoint of every input is updated as
 
-This provides a foundation for constructing calibrated stochastic-volatility models.
+\[
+\bar{x}_i
+=
+\bar{x}_i+
+\bar{y}\frac{\partial y}{\partial x_i},
+\qquad
+\bar{y}=\frac{\partial V}{\partial y},
+\]
 
----
+where \(V\) is the terminal value, such as the discounted Monte Carlo payoff.
 
-## 🏗️ Project Structure
+The `Tape` in `src/utils/AAD.hpp` supports nodes and derivatives for addition, subtraction, multiplication, division, exponential, logarithm, square, square root, sine, cosine, and the maximum payoff function.
 
-```text
-Derivatives-Pricing-Engine/
-│
-├── include/
-│   ├── ...
-│
-├── src/
-│   ├── ...
-│
-├── tests/
-│   ├── ...
-│
-├── CMakeLists.txt
-├── README.md
-└── ...
-```
+For a Monte Carlo portfolio, reverse mode computes sensitivities such as
 
-The codebase is organized around independent pricing components so that additional models and numerical methods can be added without redesigning the entire engine.
+\[
+\Delta=\frac{\partial \widehat C}{\partial S_0},
+\qquad
+\mathcal V=\frac{\partial \widehat C}{\partial\sigma},
+\qquad
+\rho=\frac{\partial \widehat C}{\partial r},
+\qquad
+\Theta=\frac{\partial \widehat C}{\partial T}.
+\]
+
+Each simulated payoff is propagated backward using `backward_from`, the path-specific nodes are rewound, and the fixed input adjoints are accumulated. The final values are divided by the number of paths.
+
+This reverse-mode approach avoids a separate Monte Carlo simulation for each input sensitivity.
 
 ---
 
-## ⚡ Build
+## Greeks
 
-### Requirements
+Analytical Black-Scholes Greeks are available for Delta, Gamma, Vega, Theta, and Rho.
 
-* C++20 compatible compiler
-* CMake
-* GoogleTest
+For example,
 
-### Clone
+\[
+\Delta_{\text{call}}
+=e^{-qT}\Phi(d_1),
+\qquad
+\Delta_{\text{put}}
+=e^{-qT}(\Phi(d_1)-1),
+\]
+
+\[
+\Gamma
+=
+\frac{e^{-qT}\phi(d_1)}
+{S_0\sigma\sqrt T},
+\qquad
+\mathcal V
+=S_0e^{-qT}\phi(d_1)\sqrt T,
+\]
+
+where \(\phi\) is the standard normal density.
+
+The Heston Greeks are implemented as finite-difference sensitivity estimates around the Heston pricer.
+
+---
+
+## Build
+
+Requirements:
+
+- C++20 compiler;
+- CMake 3.20 or newer;
+- Boost;
+- Eigen3;
+- Ceres Solver;
+- GoogleTest;
+- optional NLopt and QuantLib support.
 
 ```bash
-git clone https://github.com/dahhou147/Derivatives-Pricing-Engine.git
-
-cd Derivatives-Pricing-Engine
+cmake -S . -B build
+cmake --build build --parallel
 ```
 
-### Build
+## Run
+
+Run the Monte Carlo plus AAD example:
 
 ```bash
-mkdir build
-cd build
+./build/bin/pricer
+```
 
-cmake ..
-cmake --build .
+Run the small AAD demonstration:
+
+```bash
+./build/bin/aad_example
+```
+
+Run the complete build script:
+
+```bash
+./run.sh
+```
+
+Run tests:
+
+```bash
+ctest --test-dir build --output-on-failure
 ```
 
 ---
 
-## 🧪 Tests
-
-The project uses **GoogleTest** for automated testing.
-
-Run the test suite with:
-
-```bash
-ctest --output-on-failure
-```
-
-The tests cover core pricing functionality and numerical properties such as:
-
-* Black-Scholes pricing
-* Call/put consistency
-* Put-call parity
-* Intrinsic value
-* Model calculations
-* Numerical components
-
-The goal is to validate both the mathematical implementation and the numerical behavior of the engine.
-
----
-
-## 🔬 Numerical Validation
-
-A pricing engine is only useful if its numerical results can be trusted.
-
-The project therefore emphasizes validation through mathematical identities and cross-method comparisons.
-
-Examples include:
+## Project structure
 
 ```text
-Analytical Black-Scholes
-          │
-          ├──────────────┐
-          ▼              ▼
-      Call Price      Put Price
-          │              │
-          └──────┬───────┘
-                 ▼
-          Put-Call Parity
-```
-
-For stochastic-volatility models, numerical results can be compared across different pricing approaches to identify integration or convergence issues.
-
----
-
-## 📈 Example Use Case
-
-A typical workflow is:
-
-```text
-Market Data
-    │
-    ▼
-Option Parameters
-    │
-    ▼
-┌──────────────────────┐
-│ Derivatives Engine   │
-├──────────────────────┤
-│ Black-Scholes        │
-│ Heston               │
-│ Fourier Pricing      │
-│ Greeks               │
-│ Implied Volatility   │
-│ Calibration          │
-└──────────────────────┘
-    │
-    ▼
-Price / Greeks / Volatility
-```
-
-For example, an option can be characterized by:
-
-```text
-Spot       : 100
-Strike     : 105
-Maturity   : 1.0 year
-Rate       : 5%
-Volatility : 20%
-```
-
-The engine can then compute:
-
-```text
-Call Price
-Put Price
-Delta
-Gamma
-Vega
-Theta
-Rho
-Implied Volatility
+src/
+├── models/       Black-Scholes and Heston implementation
+├── greeks/       Analytical and model Greeks
+├── calibration/  Implied-volatility and Heston calibration
+├── utils/        Quadrature, root finding, and AAD
+├── test/         GoogleTest unit tests
+└── main.cpp      Monte Carlo AAD example
 ```
 
 ---
 
-## 🛠️ Roadmap
+## References
 
-The project is actively designed to be extended toward a more complete quantitative-finance library.
-
-### Pricing
-
-* [x] Black-Scholes
-* [x] Heston
-* [x] Fourier / Carr-Madan
-* [ ] Monte Carlo pricing
-* [ ] American options
-* [ ] Barrier options
-* [ ] Asian options
-* [ ] Basket options
-
-### Volatility
-
-* [x] Implied volatility
-* [x] Heston calibration
-* [ ] Volatility smile visualization
-* [ ] Volatility surface generation
-* [ ] Local volatility
-* [ ] SABR
-
-### Risk
-
-* [x] Delta
-* [x] Gamma
-* [x] Vega
-* [x] Theta
-* [x] Rho
-* [ ] Portfolio-level Greeks
-* [ ] Scenario analysis
-
-### Engineering
-
-* [x] C++20
-* [x] CMake
-* [x] GoogleTest
-* [ ] Continuous Integration
-* [ ] Benchmarks
-* [ ] API documentation
-* [ ] Python bindings
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome.
-
-If you would like to improve the project:
-
-1. Fork the repository.
-2. Create a feature branch.
-
-```bash
-git checkout -b feature/my-feature
-```
-
-3. Implement your changes.
-4. Add or update tests.
-5. Commit your changes.
-
-```bash
-git commit -m "Add my feature"
-```
-
-6. Push the branch.
-
-```bash
-git push origin feature/my-feature
-```
-
-7. Open a Pull Request.
-
-For larger changes, opening an issue first is recommended so that the implementation can be discussed before development begins.
-
----
-
-## 📚 References
-
-The implementation is inspired by standard quantitative-finance literature, including:
-
-* Black, F. & Scholes, M. — *The Pricing of Options and Corporate Liabilities*
-* Merton, R. — *Theory of Rational Option Pricing*
-* Heston, S. — *A Closed-Form Solution for Options with Stochastic Volatility*
-* Carr, P. & Madan, D. — *Option Valuation Using the Fast Fourier Transform*
-* Gatheral, J. — *The Volatility Surface*
-
----
-
-## 👤 Author
-
-**dahhou147**
-
-Quantitative finance • C++ • Derivatives Pricing • Stochastic Volatility
-
----
-
-### ⭐ If you're interested in quantitative finance, derivatives pricing, or C++ financial engineering, feel free to explore the project and contribute.
+- F. Black and M. Scholes, "The Pricing of Options and Corporate Liabilities," *Journal of Political Economy*, 1973.
+- R. C. Merton, "Theory of Rational Option Pricing," *Bell Journal of Economics and Management Science*, 1973.
+- S. L. Heston, "A Closed-Form Solution for Options with Stochastic Volatility and Applications to Bond and Currency Options," *Review of Financial Studies*, 1993.
+- G. W. Gil-Pelaez, "Note on the Inversion Theorem," *Biometrika*, 1951.
+- P. Carr and D. B. Madan, "Option Valuation Using the Fast Fourier Transform," *Journal of Computational Finance*, 1999.
+- A. Griewank and A. Walther, *Evaluating Derivatives: Principles and Techniques of Algorithmic Differentiation*, SIAM, 2nd edition, 2008.
+- R. P. Brent, *Algorithms for Minimization without Derivatives*, Prentice-Hall, 1973.
+- Ceres Solver documentation: <https://ceres-solver.org/>
