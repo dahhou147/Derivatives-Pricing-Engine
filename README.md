@@ -76,8 +76,8 @@ $$
 where $\phi_1$ is the characteristic function of $\ln S_T$ under the share measure (underlying as numéraire) and $\phi_2$ the one under the risk-neutral measure. The two risk-adjusted probabilities are recovered with the Gil-Pelaez inversion
 
 $$
-P_j=\frac12+\frac1\pi\int_0^\infty
-\operatorname{Re}\left[
+P_j=\frac{1}{2}+\frac{1}{pi}\int_0^\infty
+\mathbb{Re}\left[
 \frac{e^{-iu\ln K}\phi_j(u)}{iu}
 \right]du,
 $$
