@@ -67,13 +67,13 @@ The parameters are:
 | $\rho$ | Spot/variance correlation |
 | $v_0$ | Initial variance |
 
-The engine uses the Heston characteristic function and Fourier inversion. The affine characteristic function has the form
+The engine uses the Heston characteristic function and Fourier inversion. For $j=1,2$, the affine characteristic function has the form
 
 $$
-\phi(u)=\exp\left(C(u,T)+D(u,T)v_0+i u\ln S_0\right).
+\phi_j(u)=\exp\left(C_j(u,T)+D_j(u,T)v_0+i u\ln S_0\right),
 $$
 
-Two risk-adjusted probabilities are recovered with the Gil-Pelaez inversion
+where $\phi_1$ is the characteristic function of $\ln S_T$ under the share measure (underlying as numéraire) and $\phi_2$ the one under the risk-neutral measure. The two risk-adjusted probabilities are recovered with the Gil-Pelaez inversion
 
 $$
 P_j=\frac12+\frac1\pi\int_0^\infty
@@ -100,7 +100,7 @@ $$
 2\kappa\theta>\sigma_v^2,
 $$
 
-helps keep the variance process from reaching zero.
+guarantees that the variance process $v_t$ stays strictly positive. When it is violated, the variance can reach zero (and is reflected there).
 
 ---
 
@@ -142,7 +142,7 @@ $$
 \right]^2.
 $$
 
-A numerical central-difference cost function computes the market residuals. The optimizer also adds a penalty when
+For each observation, the residual is computed by pricing the option with the Heston model, inverting the price into a Black-Scholes implied volatility, and subtracting the market implied volatility. The Jacobian is obtained numerically with central finite differences. The optimizer also adds a penalty when
 
 $$
 2\kappa\theta-\sigma_v^2<0.
@@ -152,7 +152,7 @@ Parameter bounds keep the optimization within economically reasonable and numeri
 
 ### Monte Carlo simulation
 
-The Monte Carlo example uses geometric Brownian motion with an Euler-discretized log process:
+The Monte Carlo example simulates geometric Brownian motion with the log scheme:
 
 $$
 \ln S_{t+\Delta t}
@@ -162,6 +162,8 @@ $$
 \sigma\sqrt{\Delta t}\,Z,
 \qquad Z\sim N(0,1).
 $$
+
+This scheme is exact for GBM at the grid dates, so a single time step would be enough for a European payoff; the multi-step path is kept so the example extends directly to path-dependent payoffs.
 
 For a European call, the Monte Carlo estimate is
 
@@ -192,10 +194,10 @@ $$
 \bar{x}_i+
 \bar{y}\frac{\partial y}{\partial x_i},
 \qquad
-\bar{y}=\frac{\partial V}{\partial y},
+\bar{y}=\frac{\partial \mathcal{P}}{\partial y},
 $$
 
-where $V$ is the terminal value, such as the discounted Monte Carlo payoff.
+where $\mathcal{P}$ is the terminal value, such as the discounted Monte Carlo payoff.
 
 The `Tape` in `src/utils/AAD.hpp` supports nodes and derivatives for addition, subtraction, multiplication, division, exponential, logarithm, square, square root, sine, cosine, and the maximum payoff function.
 
@@ -206,14 +208,18 @@ $$
 \qquad
 \mathcal V=\frac{\partial \widehat C}{\partial\sigma},
 \qquad
-\rho=\frac{\partial \widehat C}{\partial r},
+\mathrm{Rho}=\frac{\partial \widehat C}{\partial r},
 \qquad
-\Theta=\frac{\partial \widehat C}{\partial T}.
+\Theta=-\frac{\partial \widehat C}{\partial T}.
 $$
+
+Here $\Theta$ is the derivative with respect to calendar time, hence the minus sign on the derivative with respect to maturity $T$.
 
 Each simulated payoff is propagated backward using `backward_from`, the path-specific nodes are rewound, and the fixed input adjoints are accumulated. The final values are divided by the number of paths.
 
 This reverse-mode approach avoids a separate Monte Carlo simulation for each input sensitivity.
+
+**Limitation:** pathwise AAD works for Delta and Vega, but not for Gamma. The second derivative of the payoff $\max(S_T-K,0)$ is zero almost everywhere (a Dirac mass at $K$), so the pathwise estimator is not valid for it.
 
 ---
 
