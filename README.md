@@ -15,90 +15,90 @@ It also includes implied-volatility inversion, Heston parameter calibration, Mon
 
 ### Black-Scholes-Merton
 
-For an underlying with spot price \(S_0\), strike \(K\), risk-free rate \(r\), continuous dividend yield \(q\), maturity \(T\), and volatility \(\sigma\), the model assumes
+For an underlying with spot price $S_0$, strike $K$, risk-free rate $r$, continuous dividend yield $q$, maturity $T$, and volatility $\sigma$, the model assumes
 
-\[
+$$
 dS_t=(r-q)S_t\,dt+\sigma S_t\,dW_t.
-\]
+$$
 
 The implementation first computes
 
-\[
+$$
 d_1=\frac{\ln(S_0/K)+(r-q+\sigma^2/2)T}{\sigma\sqrt{T}},
 \qquad
 d_2=d_1-\sigma\sqrt{T}.
-\]
+$$
 
 European option prices are then
 
-\[
+$$
 C=S_0e^{-qT}\Phi(d_1)-Ke^{-rT}\Phi(d_2),
-\]
+$$
 
-\[
+$$
 P=Ke^{-rT}\Phi(-d_2)-S_0e^{-qT}\Phi(-d_1),
-\]
+$$
 
-where \(\Phi\) is the standard normal cumulative distribution function.
+where $\Phi$ is the standard normal cumulative distribution function.
 
 ### Heston stochastic-volatility model
 
 The Heston model allows volatility to vary randomly:
 
-\[
+$$
 dS_t=(r-q)S_t\,dt+\sqrt{v_t}S_t\,dW_t^S,
-\]
+$$
 
-\[
+$$
 dv_t=\kappa(\theta-v_t)\,dt+\sigma_v\sqrt{v_t}\,dW_t^v,
-\]
+$$
 
-\[
+$$
 dW_t^S dW_t^v=\rho\,dt.
-\]
+$$
 
 The parameters are:
 
 | Parameter | Meaning |
 | --- | --- |
-| \(\kappa\) | Speed of mean reversion |
-| \(\theta\) | Long-run variance |
-| \(\sigma_v\) | Volatility of variance |
-| \(\rho\) | Spot/variance correlation |
-| \(v_0\) | Initial variance |
+| $\kappa$ | Speed of mean reversion |
+| $\theta$ | Long-run variance |
+| $\sigma_v$ | Volatility of variance |
+| $\rho$ | Spot/variance correlation |
+| $v_0$ | Initial variance |
 
 The engine uses the Heston characteristic function and Fourier inversion. The affine characteristic function has the form
 
-\[
+$$
 \phi(u)=\exp\left(C(u,T)+D(u,T)v_0+i u\ln S_0\right).
-\]
+$$
 
 Two risk-adjusted probabilities are recovered with the Gil-Pelaez inversion
 
-\[
+$$
 P_j=\frac12+\frac1\pi\int_0^\infty
 \operatorname{Re}\left[
 \frac{e^{-iu\ln K}\phi_j(u)}{iu}
 \right]du,
-\]
+$$
 
 and the call price is
 
-\[
+$$
 C=S_0e^{-qT}P_1-Ke^{-rT}P_2.
-\]
+$$
 
 The put price follows from put-call parity:
 
-\[
+$$
 P=C-S_0e^{-qT}+Ke^{-rT}.
-\]
+$$
 
 The Feller condition,
 
-\[
+$$
 2\kappa\theta>\sigma_v^2,
-\]
+$$
 
 helps keep the variance process from reaching zero.
 
@@ -108,45 +108,45 @@ helps keep the variance process from reaching zero.
 
 ### Gauss-Legendre quadrature
 
-The Heston Fourier integrals are evaluated with 32-point Gauss-Legendre quadrature. On an interval \([a,b]\),
+The Heston Fourier integrals are evaluated with 32-point Gauss-Legendre quadrature. On an interval $[a,b]$,
 
-\[
+$$
 \int_a^b f(u)\,du
 \approx
 \frac{b-a}{2}\sum_{i=1}^{32}w_i
 f\left(\frac{a+b}{2}+\frac{b-a}{2}x_i\right).
-\]
+$$
 
-The integration range is split into short intervals near zero and larger intervals farther along the positive real axis. This reduces the impact of the highly oscillatory integrand and its behavior near \(u=0\).
+The integration range is split into short intervals near zero and larger intervals farther along the positive real axis. This reduces the impact of the highly oscillatory integrand and its behavior near $u=0$.
 
 ### Brent-Dekker root finding
 
 Implied volatilities are obtained by solving
 
-\[
+$$
 P_{\mathrm{BS}}(\sigma)-P_{\mathrm{market}}=0.
-\]
+$$
 
-The project brackets the solution in \([10^{-6},5]\) and uses Brent-Dekker interpolation, secant steps, or bisection to improve reliability. Convergence is reported explicitly rather than returning a false root when no valid bracket exists.
+The project brackets the solution in $[10^{-6},5]$ and uses Brent-Dekker interpolation, secant steps, or bisection to improve reliability. Convergence is reported explicitly rather than returning a false root when no valid bracket exists.
 
 ### Heston calibration
 
 Heston parameters are calibrated against a set of market observations using Ceres Solver. The objective compares Heston-model implied volatility with market implied volatility:
 
-\[
+$$
 \min_{\kappa,\theta,\sigma_v,\rho,v_0}
 \sum_i
 \left[
 \sigma_{\mathrm{Heston}}(S_i,K_i,T_i;r_i,q_i)
 -\sigma_{\mathrm{market},i}
 \right]^2.
-\]
+$$
 
 A numerical central-difference cost function computes the market residuals. The optimizer also adds a penalty when
 
-\[
+$$
 2\kappa\theta-\sigma_v^2<0.
-\]
+$$
 
 Parameter bounds keep the optimization within economically reasonable and numerically stable ranges.
 
@@ -154,21 +154,21 @@ Parameter bounds keep the optimization within economically reasonable and numeri
 
 The Monte Carlo example uses geometric Brownian motion with an Euler-discretized log process:
 
-\[
+$$
 \ln S_{t+\Delta t}
 =
 \ln S_t+
 \left(r-q-\frac12\sigma^2\right)\Delta t+
 \sigma\sqrt{\Delta t}\,Z,
 \qquad Z\sim N(0,1).
-\]
+$$
 
 For a European call, the Monte Carlo estimate is
 
-\[
+$$
 \widehat C=e^{-rT}
 \frac1N\sum_{n=1}^{N}\max(S_T^{(n)}-K,0).
-\]
+$$
 
 The example uses a fixed random seed, 10,000 paths, and 1,000 time steps for reproducible Greek estimates.
 
@@ -180,28 +180,28 @@ AAD computes derivatives by recording elementary operations on a tape and propag
 
 For each operation
 
-\[
+$$
 y=f(x_1,\ldots,x_n),
-\]
+$$
 
 the adjoint of every input is updated as
 
-\[
+$$
 \bar{x}_i
 =
 \bar{x}_i+
 \bar{y}\frac{\partial y}{\partial x_i},
 \qquad
 \bar{y}=\frac{\partial V}{\partial y},
-\]
+$$
 
-where \(V\) is the terminal value, such as the discounted Monte Carlo payoff.
+where $V$ is the terminal value, such as the discounted Monte Carlo payoff.
 
 The `Tape` in `src/utils/AAD.hpp` supports nodes and derivatives for addition, subtraction, multiplication, division, exponential, logarithm, square, square root, sine, cosine, and the maximum payoff function.
 
 For a Monte Carlo portfolio, reverse mode computes sensitivities such as
 
-\[
+$$
 \Delta=\frac{\partial \widehat C}{\partial S_0},
 \qquad
 \mathcal V=\frac{\partial \widehat C}{\partial\sigma},
@@ -209,7 +209,7 @@ For a Monte Carlo portfolio, reverse mode computes sensitivities such as
 \rho=\frac{\partial \widehat C}{\partial r},
 \qquad
 \Theta=\frac{\partial \widehat C}{\partial T}.
-\]
+$$
 
 Each simulated payoff is propagated backward using `backward_from`, the path-specific nodes are rewound, and the fixed input adjoints are accumulated. The final values are divided by the number of paths.
 
@@ -223,15 +223,15 @@ Analytical Black-Scholes Greeks are available for Delta, Gamma, Vega, Theta, and
 
 For example,
 
-\[
+$$
 \Delta_{\text{call}}
 =e^{-qT}\Phi(d_1),
 \qquad
 \Delta_{\text{put}}
 =e^{-qT}(\Phi(d_1)-1),
-\]
+$$
 
-\[
+$$
 \Gamma
 =
 \frac{e^{-qT}\phi(d_1)}
@@ -239,9 +239,9 @@ For example,
 \qquad
 \mathcal V
 =S_0e^{-qT}\phi(d_1)\sqrt T,
-\]
+$$
 
-where \(\phi\) is the standard normal density.
+where $\phi$ is the standard normal density.
 
 The Heston Greeks are implemented as finite-difference sensitivity estimates around the Heston pricer.
 
