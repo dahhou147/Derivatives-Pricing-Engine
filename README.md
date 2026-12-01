@@ -155,8 +155,7 @@ Parameter bounds keep the optimization within economically reasonable and numeri
 The Monte Carlo example simulates geometric Brownian motion with the log scheme:
 
 $$
-\ln S_{t+\Delta t}
-=
+\ln S_{t+\Delta t} =
 \ln S_t+
 \left(r-q-\frac12\sigma^2\right)\Delta t+
 \sigma\sqrt{\Delta t}\,Z,
@@ -189,8 +188,7 @@ $$
 the adjoint of every input is updated as
 
 $$
-\bar{x}_i
-=
+\bar{x}_i =
 \bar{x}_i+
 \bar{y}\frac{\partial y}{\partial x_i},
 \qquad
@@ -237,9 +235,8 @@ $$
 =e^{-qT}(\Phi(d_1)-1),
 $$
 
-$$
-\Gamma
-=
+$$ 
+\Gamma =
 \frac{e^{-qT}\phi(d_1)}
 {S_0\sigma\sqrt T},
 \qquad
