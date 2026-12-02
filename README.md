@@ -131,7 +131,9 @@ The project brackets the solution in $[10^{-6},5]$ and uses Brent-Dekker interpo
 
 ### Heston calibration
 
-Heston parameters are calibrated against a set of market observations using Ceres Solver. The objective compares Heston-model implied volatility with market implied volatility:
+Heston parameters are calibrated against a set of market observations using Ceres Solver with the Levenberg-Marquardt trust-region algorithm ([Ceres Solver documentation](https://ceres-solver.readthedocs.io/latest/nnls_solving.html)). The objective compares Heston-model implied volatility with market implied volatility:
+
+The calibrator takes market option quotes (`MarketOptionData`) as input; it does not load a pre-built volatility surface from a file. For each quote, it first infers the market Black-Scholes implied volatility from the market price. During optimization, it prices the same quote with Heston, converts that price to a Black-Scholes implied volatility, and minimizes the difference from the market implied volatility.
 
 $$
 \min_{\kappa,\theta,\sigma_v,\rho,v_0}
