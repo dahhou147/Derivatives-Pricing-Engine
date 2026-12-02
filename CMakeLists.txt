@@ -40,6 +40,7 @@ add_executable(pricer
     src/models/HestonModel.cpp
     src/greeks/BlackScholesGreeks.cpp
     src/greeks/HestonGreeks.cpp
+    src/greeks/sanbox_AAD_Heston.cpp
     src/calibration/VolatilitySurfaceCalibrator.cpp
 )
 
@@ -55,6 +56,7 @@ add_executable(pricer_tests
     src/models/HestonModel.cpp
     src/greeks/BlackScholesGreeks.cpp
     src/greeks/HestonGreeks.cpp
+    src/greeks/sanbox_AAD_Heston.cpp
 )
 target_include_directories(pricer_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/types

@@ -1,5 +1,7 @@
+#include <AAD.hpp>
 #include <BlackScholes.hpp>
 #include <BlackScholesGreeks.hpp>
+#include <HestonAADGreeks.hpp>
 #include <HestonGreeks.hpp>
 #include <HestonModel.hpp>
 #include <gtest/gtest.h>
@@ -159,6 +161,42 @@ TEST(Heston, GreeksAreFinite) {
     EXPECT_TRUE(std::isfinite(greeks.vega()));
     EXPECT_TRUE(std::isfinite(greeks.theta()));
     EXPECT_TRUE(std::isfinite(greeks.rho()));
+}
+
+TEST(HestonAAD, GreeksAreFiniteAndAccessible) {
+    Option opt = {100.0, 100.0, 1.0, 0.03, 0.01, OptionType::Call};
+    HestonParams params = {2.5, 0.05, 0.4, -0.4, 0.04};
+    HestonAADGreeks greeks(Heston(opt, params), 64, 64);
+
+    const HestonAADGreeksResult result = greeks.calculate();
+    EXPECT_TRUE(std::isfinite(result.delta));
+    EXPECT_TRUE(std::isfinite(result.vega));
+    EXPECT_TRUE(std::isfinite(result.theta));
+    EXPECT_TRUE(std::isfinite(result.rho));
+}
+
+TEST(HestonAAD, RejectsInvalidCorrelation) {
+    Option opt = {100.0, 100.0, 1.0, 0.03, 0.0, OptionType::Call};
+    HestonParams params = {2.5, 0.05, 0.4, 1.1, 0.04};
+
+    EXPECT_THROW(HestonAADGreeks(Heston(opt, params), 64, 64), std::invalid_argument);
+}
+
+TEST(HestonAAD, RejectsZeroPathCount) {
+    Option opt = {100.0, 100.0, 1.0, 0.03, 0.0, OptionType::Call};
+    HestonParams params = {2.5, 0.05, 0.4, -0.4, 0.04};
+
+    EXPECT_THROW(HestonAADGreeks(Heston(opt, params), 0, 64), std::invalid_argument);
+}
+
+TEST(AAD, SquareRootAtZeroHasFiniteDerivative) {
+    Tape tape;
+    Node* zero = tape.create_node(0.0);
+    Node* result = tape.sqrt(zero);
+
+    tape.backward(result);
+
+    EXPECT_TRUE(std::isfinite(zero->adjoint));
 }
 
 TEST_F(BSTEST, VeryLowVolatilityProducesNearIntrinsicValue) {

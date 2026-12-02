@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 struct Fwd {
@@ -169,8 +170,11 @@ struct Tape {
     }
 
     Node* sqrt(Node* a) {
-        Node* r = create_node(std::sqrt(a->val));
-        r->parents.push_back({a, 0.5 / std::sqrt(a->val)});
+        if (a->val < 0.0)
+            throw std::domain_error("Cannot differentiate sqrt of a negative value");
+        const double value = std::sqrt(a->val);
+        Node* r = create_node(value);
+        r->parents.push_back({a, value > 0.0 ? 0.5 / value : 0.0});
         return r;
     }
 
